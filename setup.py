@@ -55,7 +55,6 @@ setup(
     keywords="SIESTA, DFT, molecular calculations, chemistry, physics",
     packages=["SIESTAstepper"],
     install_requires=[
-        "sh",
         "matplotlib",
         "scipy",
         "numpy",
