@@ -8,7 +8,7 @@ from __future__ import with_statement
 from __future__ import unicode_literals
 import glob
 import os
-from subprocess import Popen
+from subprocess import PIPE, Popen
 try:
     from subprocess import run as sprun
 except ImportError:
@@ -24,7 +24,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import argrelmin, argrelmax
 import ANIAnimator
-from sh import tail
 from .helpers import (
     create_fdf,
     read_fdf,
@@ -980,7 +979,8 @@ def _command(label=None, issingle=False):
             check=True,
             shell=False
         )
-    with io.open(settings.get_log(), "w", encoding="utf-8") as logger:
+    completed = False
+    with io.open(settings.get_log(), "wb") as logger:
         with Popen(
             shlex.split("{0}{1} {2}.fdf".format(
                 "mpirun -np {0} ".format(
@@ -990,13 +990,19 @@ def _command(label=None, issingle=False):
                 label
             )),
             shell=False,
-            stdout=logger
+            stdout=PIPE
         ) as job:
             print("PID is {0}".format(job.pid))
-            for line in tail("-f", settings.get_log(), _iter=True):
-                print(line.strip("\n"))
-                if line == "Job completed\n" and issingle is False:
-                    run(label)
+            for line in job.stdout:
+                logger.write(line)
+                logger.flush()
+                text = line.decode("utf-8", "replace").replace("\r\n", "\n")
+                print(text, end="", flush=True)
+                completed = text == "Job completed\n"
+
+    # run() reads the last line of the log and may start another job.
+    if completed and job.returncode == 0 and not issingle:
+        run(label)
 
 
 def _cont_step(contfolder, i, label, issingle=False):
