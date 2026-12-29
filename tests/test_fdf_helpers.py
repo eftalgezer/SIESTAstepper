@@ -1,6 +1,7 @@
-"""Exercise the FDF readers used by pair_correlation_function."""
+"""Exercise FDF readers and iteration log path helpers."""
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -63,3 +64,54 @@ def test_element_diameter_in_nanometres(helpers):
 def test_element_diameter_rejects_unknown_labels(helpers):
     with pytest.raises(ValueError):
         helpers.element_diameter("Unknown")
+
+
+@pytest.fixture
+def posix_helpers(helpers, monkeypatch):
+    # Parse synthetic POSIX paths on any platform without changing os.sep globally.
+    monkeypatch.setattr(helpers, "os", SimpleNamespace(sep="/"))
+    return helpers
+
+
+def test_get_it_preserves_order_and_repeated_iterations(posix_helpers):
+    files = ["/run/i12/log", "/run/i2/log", "/run/i12/continue_3/log", "/run/i7/log"]
+
+    assert posix_helpers.get_it(files) == [12, 2, 12, 7]
+
+
+def test_get_it_rejects_a_path_without_an_iteration(posix_helpers):
+    with pytest.raises(AttributeError, match="path/to/i1"):
+        posix_helpers.get_it(["/run/i2/log", "/run/continue_3/log"])
+
+
+def test_remove_nones_keeps_highest_continuation_per_iteration(posix_helpers):
+    files = [
+        "/run/i12/continue_10/log",
+        "/run/i2/log",
+        "/run/i12/continue_9/log",
+        "/run/i2/continue/log",
+        "/run/i12/log",
+    ]
+
+    posix_helpers.remove_nones(files, path="i*", cwd="/run", cont="continue", log="log")
+
+    assert files == ["/run/i12/continue_10/log", "/run/i2/continue/log"]
+
+
+def test_remove_nones_only_filters_logs_matching_the_run_settings(posix_helpers):
+    files = [
+        "/run/i3/output",
+        "/other/i3/restart_2/output",
+        "/run/i3/restart/output",
+        "/run/i3/continue_2/output",
+        "/run/i3/restart_3/log",
+    ]
+
+    posix_helpers.remove_nones(files, path="i*", cwd="/run", cont="restart", log="output")
+
+    assert files == [
+        "/other/i3/restart_2/output",
+        "/run/i3/restart/output",
+        "/run/i3/continue_2/output",
+        "/run/i3/restart_3/log",
+    ]
